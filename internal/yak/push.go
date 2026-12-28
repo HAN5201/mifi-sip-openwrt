@@ -25,26 +25,64 @@ var client = &http.Client{
 	},
 }
 
-// Send requests a wake-up. The relay gets no telephone number, slot, SIP
-// username, or local call ID. A successful request only confirms acceptance.
-func Send(ctx context.Context, token string) error {
-	return send(ctx, client, token)
+var selfHostedClient = func() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	direct := *client
+	direct.Transport = transport
+	return &direct
+}()
+
+// Send requests an anonymous wake-up and returns the provider that accepted it.
+func Send(ctx context.Context, push config.YakPush) (string, error) {
+	return send(ctx, client, selfHostedClient, push)
 }
 
-func send(ctx context.Context, transport *http.Client, token string) error {
+func send(ctx context.Context, hosted, selfHosted *http.Client, push config.YakPush) (string, error) {
+	if !push.Ready() {
+		return "", errors.New("yak_push_not_configured")
+	}
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
-		return errors.New("yak_push_failed")
+		return "", errors.New("yak_push_failed")
 	}
-	body, _ := json.Marshal(map[string]string{
-		"token": token, "type": "voip", "call_id": hex.EncodeToString(id[:]),
+	body := map[string]string{
+		"call_id":    hex.EncodeToString(id[:]),
 		"caller_uri": "sip:anonymous@anonymous.invalid", "caller_name": "Incoming call",
-	})
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	}
+	if provider := push.Provider(); provider != config.YakHosted {
+		origin, err := config.YakServerOrigin(push.URL)
+		if err != nil {
+			return "", err
+		}
+		directCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err = post(directCtx, selfHosted, origin+"/v1/call", push.APIKey, body)
+		cancel()
+		if err == nil {
+			return config.YakSelfHosted, nil
+		}
+		if provider != config.YakFallback || ctx.Err() != nil {
+			return "", err
+		}
+	}
+	body["type"] = "voip"
+	body["token"] = push.Token
+	if err := post(ctx, hosted, endpoint, "", body); err != nil {
+		return "", err
+	}
+	return config.YakHosted, nil
+}
+
+func post(ctx context.Context, transport *http.Client, address, key string, payload map[string]string) error {
+	body, _ := json.Marshal(payload)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(body))
 	if err != nil {
 		return errors.New("yak_push_failed")
 	}
 	request.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		request.Header.Set("Authorization", "Bearer "+key)
+	}
 	response, err := transport.Do(request)
 	if err != nil {
 		return errors.New("yak_push_failed")
@@ -65,34 +103,41 @@ type callKey struct {
 }
 
 type deliveryKey struct {
-	call  callKey
-	token string
+	call callKey
+	push config.YakPush
 }
 
 type Watcher struct {
 	mu   sync.Mutex
 	sent map[deliveryKey]context.CancelFunc
-	send func(context.Context, string) error
+	send func(context.Context, config.YakPush) (string, error)
 }
 
 func NewWatcher() *Watcher {
 	return &Watcher{sent: make(map[deliveryKey]context.CancelFunc), send: Send}
 }
 
-func recipients(cfg config.Config) map[int]map[string]bool {
-	tokens := make(map[int]map[string]bool)
+func recipients(cfg config.Config) map[int]map[config.YakPush]bool {
+	targets := make(map[int]map[config.YakPush]bool)
 	if cfg.Enabled {
 		for _, account := range cfg.Accounts {
 			push := cfg.YakPush[account.Username]
-			if account.Enabled && account.Incoming && push.Enabled && push.Token != "" {
-				if tokens[account.SIM] == nil {
-					tokens[account.SIM] = make(map[string]bool)
+			if account.Enabled && account.Incoming && push.Enabled && push.Ready() {
+				if targets[account.SIM] == nil {
+					targets[account.SIM] = make(map[config.YakPush]bool)
 				}
-				tokens[account.SIM][push.Token] = true
+				push.Mode = push.Provider()
+				if push.Mode == config.YakHosted {
+					push.URL, push.APIKey = "", ""
+				}
+				if push.Mode == config.YakSelfHosted {
+					push.Token = ""
+				}
+				targets[account.SIM][push] = true
 			}
 		}
 	}
-	return tokens
+	return targets
 }
 
 func isRinging(state string) bool {
@@ -102,7 +147,7 @@ func isRinging(state string) bool {
 // Observe does not block the call owner on an HTTPS request. A missing or
 // stopped observation cancels in-flight delivery without resetting deduplication.
 func (w *Watcher) Observe(ctx context.Context, snapshot e5.Snapshot, cfg config.Config) {
-	tokens := recipients(cfg)
+	targets := recipients(cfg)
 	calls := make(map[callKey]string)
 	if snapshot.ObserverReady {
 		for _, call := range snapshot.Calls {
@@ -115,7 +160,7 @@ func (w *Watcher) Observe(ctx context.Context, snapshot e5.Snapshot, cfg config.
 	defer w.mu.Unlock()
 	for key, cancel := range w.sent {
 		state, exists := calls[key.call]
-		if !isRinging(state) || !tokens[key.call.slot][key.token] {
+		if !isRinging(state) || !targets[key.call.slot][key.push] {
 			cancel()
 		}
 		if snapshot.ObserverReady && !exists {
@@ -126,8 +171,8 @@ func (w *Watcher) Observe(ctx context.Context, snapshot e5.Snapshot, cfg config.
 		if !isRinging(state) {
 			continue
 		}
-		for token := range tokens[call.slot] {
-			key := deliveryKey{call: call, token: token}
+		for push := range targets[call.slot] {
+			key := deliveryKey{call: call, push: push}
 			if _, already := w.sent[key]; already {
 				continue
 			}
@@ -135,7 +180,7 @@ func (w *Watcher) Observe(ctx context.Context, snapshot e5.Snapshot, cfg config.
 			w.sent[key] = cancel
 			go func() {
 				defer cancel()
-				_ = w.send(callCtx, token)
+				_, _ = w.send(callCtx, push)
 			}()
 		}
 	}

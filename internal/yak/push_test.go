@@ -33,8 +33,54 @@ func TestSendUsesAnonymousCallDetails(t *testing.T) {
 		}
 		return &http.Response{StatusCode: http.StatusAccepted, Body: io.NopCloser(strings.NewReader(""))}, nil
 	})}
-	if err := send(context.Background(), client, "fixture"); err != nil {
+	if _, err := send(context.Background(), client, nil, config.YakPush{Token: "fixture"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSelfHostedPushAndHostedFallback(t *testing.T) {
+	for _, code := range []int{http.StatusOK, http.StatusServiceUnavailable} {
+		var directID string
+		managedCalls := 0
+		direct := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			var body map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+			directID = body["call_id"]
+			if r.URL.String() != "http://127.0.0.1:8787/v1/call" || r.Header.Get("Authorization") != "Bearer fixture-key" ||
+				r.Method != http.MethodPost || len(body) != 3 || len(directID) != 32 {
+				t.Fatal("invalid self-hosted request")
+			}
+			return &http.Response{StatusCode: code, Body: http.NoBody}, nil
+		})}
+		managed := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			managedCalls++
+			var body map[string]string
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+			if r.URL.String() != endpoint || r.Header.Get("Authorization") != "" ||
+				body["call_id"] != directID || body["token"] != "fixture-token" || body["type"] != "voip" {
+				t.Fatal("hosted fallback changed the call ID or used the wrong credentials")
+			}
+			return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+		})}
+		push := config.YakPush{Mode: config.YakFallback, URL: "http://127.0.0.1:8787/", APIKey: "fixture-key", Token: "fixture-token"}
+		provider, err := send(context.Background(), managed, direct, push)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code == http.StatusOK && (provider != config.YakSelfHosted || managedCalls != 0) {
+			t.Fatal("accepted direct notification should never be sent to both providers")
+		}
+		if code != http.StatusOK && (provider != config.YakHosted || managedCalls != 1) {
+			t.Fatal("failed direct notification should try the configured fallback once")
+		}
+		push.Mode = config.YakSelfHosted
+		if _, err = send(context.Background(), nil, direct, push); (code == http.StatusOK) != (err == nil) {
+			t.Fatalf("self-hosted-only mode returned the wrong result: %v", err)
+		}
 	}
 }
 
@@ -45,10 +91,10 @@ func TestWatcherSelectsSlotAndDeduplicatesWakeups(t *testing.T) {
 		ctx   context.Context
 	}
 	sent := make(chan notification, 4)
-	watcher.send = func(ctx context.Context, token string) error {
-		sent <- notification{token, ctx}
+	watcher.send = func(ctx context.Context, push config.YakPush) (string, error) {
+		sent <- notification{push.Token, ctx}
 		<-ctx.Done()
-		return nil
+		return "", nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

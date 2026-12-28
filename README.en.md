@@ -36,6 +36,16 @@ The LuCI interface is available in Simplified Chinese, English, and Turkish.
 3. Add a third-party SIP account in Linphone. Enter the username, password, listening IP address, and port. Select UDP or TCP and enable PCMU. You can also generate a five-minute pairing QR code in LuCI and scan it with the intended client. [Linphone setup guide (Chinese)](docs/LINPHONE-BINDING.zh-CN.md)
 4. For the web phone, open LuCI over HTTPS, grant microphone access, and wait for the audio connection. [Web phone and voicemail (Chinese)](docs/WEB-PHONE-VOICEMAIL.zh-CN.md)
 
+### YakPhone incoming-call push
+
+Import the SIP account under **Clients → Scan to bind → YakPhone**. In **Yak push**, select that account and choose a push mode.
+
+- **Yak hosted**. Enable hosted push in YakPhone and enter the VoIP push token in LuCI.
+- **Self-hosted**. Export the self-hosted push settings in YakPhone and follow the upstream guide to configure and run `yakphone-server`. Enter the server address and the API key from `conf/server.yml` in LuCI. Use HTTPS for a remote server or `http://127.0.0.1:8787` on the same device. [YakPhone self-hosting guide](https://github.com/HaoQiUK/yakphone-push/blob/e03d45d7d6c02a68369a6b572f7c9845497ac836/README.md)
+- **Self-hosted with Yak fallback**. Enter both sets of credentials. If the self-hosted request fails, the gateway tries Yak hosted push with the same call ID.
+
+Save the settings before sending a test push. A successful response indicates service acceptance. To receive the call, YakPhone still needs to reach the gateway and complete SIP registration. Each upstream self-hosted server instance targets one receiving device.
+
 ## Calls and compatibility
 
 The gateway uses the firmware's existing call and SMS services and reads voice state from published snapshots or events. It bridges up to one cellular call at a time. Dialing, answering, and voicemail require a ready media backend. Verify two-way audio for your target firmware and test the web phone, recording, and incoming calls as needed. [Media verification guide (Chinese)](docs/HARDWARE-VALIDATION.zh-CN.md)

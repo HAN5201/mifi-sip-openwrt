@@ -17,7 +17,7 @@ methods.account = rpc.declare({object:'e5-sip', method:'account', params:['usern
 });
 methods.service = rpc.declare({object:'e5-sip', method:'service', params:['action']});
 methods.provision = rpc.declare({object:'e5-sip', method:'provision', params:['username','origin','companion']});
-methods.yak_save = rpc.declare({object:'e5-sip', method:'yak_save', params:['username','enabled','token','remove']});
+methods.yak_save = rpc.declare({object:'e5-sip', method:'yak_save', params:['username','enabled','token','remove','mode','url','api_key']});
 methods.yak_qr = rpc.declare({object:'e5-sip', method:'yak_qr', params:['username','password','transport']});
 
 var errors = {
@@ -36,7 +36,10 @@ var errors = {
     invalid_provisioning_origin:_('Open this page using the device LAN management address before generating a code.'),
     account_not_found:_('This account no longer exists. Refresh the account list.'),
     invalid_yak_token:_('Enter a valid YakPhone push token.'),
-    yak_push_not_configured:_('Save a YakPhone push token first.'),
+    yak_push_not_configured:_('Complete the credentials for the selected push mode.'),
+    invalid_yak_mode:_('Select a Yak push mode.'),
+    invalid_yak_server:_('Enter an HTTPS server origin or an HTTP loopback origin.'),
+    invalid_yak_api_key:_('Enter a server API key of 32 to 256 characters without spaces.'),
     yak_push_failed:_('Could not reach the Yak push service.'),
     yak_push_rejected:_('The Yak push service rejected the notification.'),
     invalid_yak_transport:_('Select UDP or TCP.'),
@@ -117,6 +120,7 @@ return view.extend({
     selectTab:function(name, account) {
         Object.keys(this.panes).forEach(L.bind(function(key){this.panes[key].hidden=key!==name;this.tabs[key].setAttribute('aria-selected',String(key===name));this.tabs[key].classList.toggle('active',key===name);},this));
         if(this.yakToken)this.yakToken.value='';
+        if(this.yakKey)this.yakKey.value='';
         if(name==='yak')return this.refreshYak(account);
     },
     accountLabel:function(sim) {return sim===0 ? _('Slot 0 (IMEI1)') : sim===1 ? _('Slot 1 (IMEI2)') : _('Unknown slot');},
@@ -357,6 +361,7 @@ return view.extend({
         var request=methods.yak_settings().then(checked);
         this.yakRequest=request;
         this.yakToken=null;
+        this.yakKey=null;
         dom.content(this.yakSettings,E('p',{role:'status'},_('Please wait…')));
         return request.then(function(result){
             if(self.yakRequest===request)self.renderYak(result.accounts,username);
@@ -379,14 +384,34 @@ return view.extend({
         }));
         select.value=selected.username;
         var enabled=input('checkbox');
-        enabled.checked=selected.enabled;
+        enabled.checked=selected.enabled===true;
         var token=input('password','',{autocomplete:'off',maxlength:514});
+        var address=input('text',selected.url || '',{placeholder:'http://127.0.0.1:8787',maxlength:2048});
+        var key=input('password','',{autocomplete:'off',maxlength:256});
         this.yakToken=token;
+        this.yakKey=key;
+        var tokenField=field(_('YakPhone push token'),token,selected.token_set ? _('A token is saved. Leave this field empty to keep it.') : _('Paste the push token from YakPhone.'));
+        var addressField=field(_('Self-hosted server address'),address,_('Use HTTPS for a remote server. HTTP is available for loopback addresses.'));
+        var keyField=field(_('Self-hosted API key'),key,selected.key_set ? _('Leave blank to keep the saved key at this address. Enter a new key if the address changes.') : _('Enter the API key from your YakPhone push server.'));
+        var guide=E('p',{},E('a',{href:'https://github.com/HaoQiUK/yakphone-push/blob/e03d45d7d6c02a68369a6b572f7c9845497ac836/README.zh-CN.md',target:'_blank',rel:'noopener noreferrer'},_('Self-hosted YakPhone setup guide')));
+        var mode=E('select',{change:updateMode},[
+            E('option',{value:'hosted'},_('Yak hosted')),
+            E('option',{value:'self_hosted'},_('Self-hosted')),
+            E('option',{value:'fallback'},_('Self-hosted with Yak fallback'))
+        ]);
+        mode.value=selected.mode || 'hosted';
+        function updateMode() {
+            tokenField.hidden=mode.value==='self_hosted';
+            addressField.hidden=keyField.hidden=guide.hidden=mode.value==='hosted';
+        }
+        updateMode();
         function save(remove) {
             var value=remove ? '' : token.value.trim();
+            var apiKey=remove ? '' : key.value.trim();
             token.value='';
+            key.value='';
             return self.busy(_('Please wait…'),function(){
-                return methods.yak_save(selected.username,!remove && enabled.checked,value,remove);
+                return methods.yak_save(selected.username,!remove && enabled.checked,value,remove,mode.value,address.value.trim(),apiKey);
             }).then(function(){
                 self.notify(_('Settings saved.'));
                 return self.refreshYak(selected.username);
@@ -394,12 +419,14 @@ return view.extend({
         }
         function test() {
             showModal(_('Send test push'),[E('div',{class:'e5sip-dialog'},[
-                E('p',{},_('Send a test incoming-call notification to the device using the saved token?')),
+                E('p',{},_('Send a test incoming-call notification using the saved push settings?')),
                 E('div',{class:'e5sip-dialog-footer'},[
                     button(_('Cancel'),ui.hideModal),
                     button(_('Send test push'),function(){
-                        return self.busy(_('Please wait…'),function(){return methods.yak_test(selected.username);}).then(function(){
-                            self.notify(_('The Yak service accepted the test notification.'));
+                        return self.busy(_('Please wait…'),function(){return methods.yak_test(selected.username);}).then(function(result){
+                            self.notify(result.provider==='self_hosted' ?
+                                _('The self-hosted service accepted the test notification.') :
+                                _('The Yak service accepted the test notification.'));
                         }).catch(function(){});
                     },true)
                 ])
@@ -409,13 +436,15 @@ return view.extend({
             E('div',{class:'e5sip-fields'},[
                 field(_('Account'),select),
                 field(_('Enable incoming-call push'),enabled),
-                field(_('YakPhone push token'),token,selected.token_set ? _('A token is saved. Leave this field empty to keep it.') : _('Paste the push token from YakPhone.'))
+                field(_('Push mode'),mode),
+                tokenField,addressField,keyField
             ]),
+            guide,
             selected.incoming ? null : E('p',{class:'e5sip-notice'},_('Enable this SIP account and allow incoming calls for automatic push.')),
             E('div',{class:'e5sip-actions'},[
                 button(_('Save'),function(){return save(false);},true),
-                button(_('Remove token'),function(){return save(true);},false,{disabled:!selected.token_set}),
-                button(_('Send test push'),test,false,{disabled:!selected.token_set})
+                button(_('Clear push settings'),function(){return save(true);},false,{disabled:!selected.token_set && !selected.url}),
+                button(_('Send test push'),test,false,{disabled:!selected.ready})
             ])
         ]);
     },
@@ -443,7 +472,7 @@ return view.extend({
                 E('details',{class:'e5sip-advanced'},[E('summary',{},_('Advanced connection settings')),E('div',{class:'e5sip-fields'},[field(_('SIP realm'),realm,_('Authentication domain; clients should connect to the listener address.')),field(_('Advertised address'),advertise,_('Only override this when the client must use a different reachable address.'))])]),
                 E('div',{class:'e5sip-actions'},[button(_('Save'),function(){self.saveSettings(false);}),button(_('Save and restart'),function(){self.saveSettings(true);},true)])
             ]),panel(_('Service controls'),_('Stopping the service disconnects SIP clients but does not disable cellular networking.'),[E('div',{class:'e5sip-actions'},[button(_('Start'),function(){self.serviceAction('start');}),button(_('Restart'),function(){self.serviceAction('restart');}),button(_('Stop'),function(){self.serviceAction('stop');})])])]),
-            yak:E('div',{class:'e5sip-pane',hidden:true},[panel(_('Yak push'),_('Use YakPhone push to receive incoming-call notifications. The token is sent to the Yak push service.'),[this.yakSettings])]),
+            yak:E('div',{class:'e5sip-pane',hidden:true},[panel(_('Yak push'),null,[this.yakSettings])]),
             help:E('div',{class:'e5sip-pane',hidden:true},[panel(_('Connect Linphone'),_('Scan a binding code for the simplest setup.'),[
                 E('ol',{class:'e5sip-guide'},[E('li',{},_('Connect the phone to this device Wi-Fi or the same LAN.')),E('li',{},_('Add an account under Clients and choose slot 0 (IMEI1) or slot 1 (IMEI2).')),E('li',{},_('Choose Scan to bind. On the same phone, copy the provisioning link into Linphone.')),E('li',{},_('Wait for Registered, then dial a phone number or send a plain-text message in Linphone.'))]),E('div',{class:'e5sip-actions'},[button(_('Manage clients'),function(){self.selectTab('clients');},true)])
             ]),panel(_('Common questions'),null,[

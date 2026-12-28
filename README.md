@@ -36,6 +36,16 @@ LuCI 界面支持简体中文、英语和土耳其语。
 3. 在 Linphone 添加第三方 SIP 账号，填写用户名、密码、监听 IP 和端口，选择 UDP 或 TCP，启用 PCMU。也可在 LuCI 生成五分钟有效的绑定二维码，交给预期客户端扫描。[Linphone 绑定说明](docs/LINPHONE-BINDING.zh-CN.md)
 4. 使用网页电话时，通过 HTTPS 打开 LuCI，允许麦克风访问，并等待音频连接就绪。[网页电话与语音信箱](docs/WEB-PHONE-VOICEMAIL.zh-CN.md)
 
+### YakPhone 来电推送
+
+在 **客户端 → 扫码绑定 → YakPhone** 导入 SIP 账号。在 **Yak 推送** 中选择该账号和推送模式。
+
+- **Yak 托管推送**：在 YakPhone 启用托管推送，将 VoIP 推送令牌填入 LuCI。
+- **自建推送**：在 YakPhone 导出自建推送配置，按上游指南配置并运行 `yakphone-server`。在 LuCI 填写服务地址和 `conf/server.yml` 中设置的 API 密钥。远程服务使用 HTTPS。同一设备上可用 `http://127.0.0.1:8787`。[YakPhone 自建推送指南](https://github.com/HaoQiUK/yakphone-push/blob/e03d45d7d6c02a68369a6b572f7c9845497ac836/README.zh-CN.md)
+- **自建优先，Yak 托管备用**：填写两套配置。自建发送失败时，网关用同一个来电 ID 尝试托管推送。
+
+保存后可发送测试推送。服务返回成功只表示已受理通知，接听仍需要 YakPhone 能访问并注册到网关。上游自建服务的每个实例对应一个接收设备。
+
 ## 通话与兼容性
 
 网关复用固件现有的通话和短信服务，语音状态来自已有快照或事件，每次最多桥接一通蜂窝电话。拨号、接听和语音信箱均要求本机媒体后端就绪。请按目标固件分别验证双向音频，并按实际用途验证网页电话、录音及来电流程。[媒体验证步骤](docs/HARDWARE-VALIDATION.zh-CN.md)

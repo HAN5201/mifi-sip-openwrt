@@ -49,6 +49,23 @@ func TestYakPushTokenIsWriteOnly(t *testing.T) {
 	if status := string(invoke("yak_settings", nil)); !strings.Contains(status, `"token_set":false`) {
 		t.Fatalf("removed token still marked as saved: %s", status)
 	}
+	key := strings.Repeat("b", 64)
+	invoke("yak_save", map[string]any{
+		"username": "phone", "enabled": true, "mode": config.YakSelfHosted,
+		"url": "http://127.0.0.1:8787/", "api_key": key,
+	})
+	status := string(invoke("yak_settings", nil))
+	if !strings.Contains(status, `"key_set":true`) || !strings.Contains(status, `"ready":true`) || strings.Contains(status, key) {
+		t.Fatal("self-hosted settings did not report credential readiness safely")
+	}
+	raw := json.RawMessage(`{"username":"phone","enabled":true,"mode":"self_hosted","url":"https://push.example.test"}`)
+	if _, err := service.Invoke("yak_save", raw); err == nil {
+		t.Fatal("changed self-hosted origin silently reused a key")
+	}
+	cfg, err = config.Load(service.ConfigPath)
+	if err != nil || cfg.YakPush["phone"].URL != "http://127.0.0.1:8787" {
+		t.Fatal("failed origin change replaced working settings")
+	}
 }
 
 func TestReceiverMuteSettingIsPersistedOnlyOnE5(t *testing.T) {

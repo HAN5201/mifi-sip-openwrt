@@ -24,7 +24,10 @@ type Account struct {
 
 type YakPush struct {
 	Enabled bool   `json:"enabled"`
-	Token   string `json:"token"`
+	Token   string `json:"token,omitempty"`
+	Mode    string `json:"mode,omitempty"`
+	URL     string `json:"url,omitempty"`
+	APIKey  string `json:"api_key,omitempty"`
 }
 
 type Config struct {
@@ -46,7 +49,6 @@ func Default() Config {
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
 var realmPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$`)
-var yakTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_+/-]{32,512}={0,2}$`)
 
 func (c Config) Validate() error {
 	if c.Version != 1 {
@@ -93,8 +95,11 @@ func (c Config) Validate() error {
 		}
 	}
 	for user, push := range c.YakPush {
-		if !seen[user] || !yakTokenPattern.MatchString(push.Token) {
-			return errors.New("invalid_yak_token")
+		if !seen[user] {
+			return errors.New("account_not_found")
+		}
+		if err := push.Validate(); err != nil {
+			return err
 		}
 	}
 	return nil
