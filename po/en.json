@@ -593,7 +593,6 @@
   "Could not reach the Yak push service.": "Could not reach the Yak push service.",
   "The Yak push service rejected the notification.": "The Yak push service rejected the notification.",
   "Connect YakPhone": "Connect YakPhone",
-  "YakPhone QR import is pending. Enter the connection details in YakPhone manually.": "YakPhone QR import is pending. Enter the connection details in YakPhone manually.",
   "Yak push": "Yak push",
   "Cannot load Yak push settings.": "Cannot load Yak push settings.",
   "Create a SIP account under Clients first.": "Create a SIP account under Clients first.",
@@ -606,5 +605,14 @@
   "Paste the push token from YakPhone.": "Paste the push token from YakPhone.",
   "Enable this SIP account and allow incoming calls for automatic push.": "Enable this SIP account and allow incoming calls for automatic push.",
   "Remove token": "Remove token",
-  "Use YakPhone push to receive incoming-call notifications. The token is sent to the Yak push service.": "Use YakPhone push to receive incoming-call notifications. The token is sent to the Yak push service."
+  "Use YakPhone push to receive incoming-call notifications. The token is sent to the Yak push service.": "Use YakPhone push to receive incoming-call notifications. The token is sent to the Yak push service.",
+  "Select UDP or TCP.": "Select UDP or TCP.",
+  "Use the current password of an enabled SIP account.": "Use the current password of an enabled SIP account.",
+  "In YakPhone, scan this code from the SIP account screen. Connect the phone to the same LAN first.": "In YakPhone, scan this code from the SIP account screen. Connect the phone to the same LAN first.",
+  "This code contains the SIP password. Keep it private. It is hidden here after 90 seconds. Reset the SIP password to invalidate any copies.": "This code contains the SIP password. Keep it private. It is hidden here after 90 seconds. Reset the SIP password to invalidate any copies.",
+  "Current SIP password": "Current SIP password",
+  "Transport": "Transport",
+  "Generate QR code": "Generate QR code",
+  "YakPhone account QR code": "YakPhone account QR code",
+  "The QR code is hidden. Generate it again to scan.": "The QR code is hidden. Generate it again to scan."
 }

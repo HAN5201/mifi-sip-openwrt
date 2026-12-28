@@ -189,6 +189,17 @@ func (s Service) Invoke(method string, raw json.RawMessage) (any, error) {
 	if method == "config" {
 		return cfg.Redacted(), nil
 	}
+	if method == "yak_qr" {
+		var request struct{ Username, Password, Transport string }
+		if json.Unmarshal(raw, &request) != nil || request.Username == "" {
+			return nil, errors.New("invalid_request")
+		}
+		png, err := yak.BindingQR(cfg, request.Username, request.Password, request.Transport)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"png": png}, nil
+	}
 	if method == "yak_settings" {
 		type row struct {
 			Username string `json:"username"`

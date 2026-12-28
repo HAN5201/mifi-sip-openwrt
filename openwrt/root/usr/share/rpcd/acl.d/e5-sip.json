@@ -28,6 +28,7 @@
           "save",
           "yak_save",
           "yak_test",
+          "yak_qr",
           "account",
           "delete",
           "service",

@@ -593,7 +593,6 @@
   "Could not reach the Yak push service.": "Yak bildirim hizmetine ulaşılamadı.",
   "The Yak push service rejected the notification.": "Yak bildirim hizmeti bildirimi reddetti.",
   "Connect YakPhone": "YakPhone’u bağla",
-  "YakPhone QR import is pending. Enter the connection details in YakPhone manually.": "YakPhone QR ile içe aktarma desteği beklemede. Bağlantı bilgilerini YakPhone’a elle girin.",
   "Yak push": "Yak bildirimleri",
   "Cannot load Yak push settings.": "Yak bildirim ayarları yüklenemedi.",
   "Create a SIP account under Clients first.": "Önce İstemciler bölümünde bir SIP hesabı oluşturun.",
@@ -606,5 +605,14 @@
   "Paste the push token from YakPhone.": "YakPhone’dan aldığınız bildirim belirtecini yapıştırın.",
   "Enable this SIP account and allow incoming calls for automatic push.": "Otomatik bildirim için bu SIP hesabını etkinleştirin ve gelen aramalara izin verin.",
   "Remove token": "Belirteci kaldır",
-  "Use YakPhone push to receive incoming-call notifications. The token is sent to the Yak push service.": "Gelen arama bildirimlerini YakPhone üzerinden alın. Belirteç Yak bildirim hizmetine gönderilir."
+  "Use YakPhone push to receive incoming-call notifications. The token is sent to the Yak push service.": "Gelen arama bildirimlerini YakPhone üzerinden alın. Belirteç Yak bildirim hizmetine gönderilir.",
+  "Select UDP or TCP.": "UDP veya TCP seçin.",
+  "Use the current password of an enabled SIP account.": "Etkin bir SIP hesabının güncel parolasını kullanın.",
+  "In YakPhone, scan this code from the SIP account screen. Connect the phone to the same LAN first.": "Önce telefonu aynı yerel ağa bağlayın. Ardından YakPhone’un SIP hesabı ekranından bu kodu tarayın.",
+  "This code contains the SIP password. Keep it private. It is hidden here after 90 seconds. Reset the SIP password to invalidate any copies.": "Bu kod SIP parolasını içerir. Paylaşmayın. Kod 90 saniye sonra burada gizlenir. Kopyaları geçersiz kılmak için SIP parolasını sıfırlayın.",
+  "Current SIP password": "Güncel SIP parolası",
+  "Transport": "Taşıma protokolü",
+  "Generate QR code": "QR kodu oluştur",
+  "YakPhone account QR code": "YakPhone hesap QR kodu",
+  "The QR code is hidden. Generate it again to scan.": "QR kodu gizlendi. Taramak için yeniden oluşturun."
 }

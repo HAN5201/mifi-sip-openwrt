@@ -18,6 +18,7 @@ methods.account = rpc.declare({object:'e5-sip', method:'account', params:['usern
 methods.service = rpc.declare({object:'e5-sip', method:'service', params:['action']});
 methods.provision = rpc.declare({object:'e5-sip', method:'provision', params:['username','origin','companion']});
 methods.yak_save = rpc.declare({object:'e5-sip', method:'yak_save', params:['username','enabled','token','remove']});
+methods.yak_qr = rpc.declare({object:'e5-sip', method:'yak_qr', params:['username','password','transport']});
 
 var errors = {
     invalid_listen_address:_('Enter a LAN IPv4 address and port.'),
@@ -38,6 +39,8 @@ var errors = {
     yak_push_not_configured:_('Save a YakPhone push token first.'),
     yak_push_failed:_('Could not reach the Yak push service.'),
     yak_push_rejected:_('The Yak push service rejected the notification.'),
+    invalid_yak_transport:_('Select UDP or TCP.'),
+    yak_password_mismatch:_('Use the current password of an enabled SIP account.'),
     interface_discovery_failed:_('Device addresses are unavailable. Enter the listener address manually.')
 };
 var audioReasons = {
@@ -167,23 +170,80 @@ return view.extend({
             E('code',{},account.username),
             E('div',{class:'e5sip-actions'},[
                 button('Linphone',function(){return self.bindAccount(account);},true),
-                button('YakPhone',function(){self.manualAccount(account,true);})
+                button('YakPhone',function(){self.bindYak(account);})
             ]),
             E('div',{class:'e5sip-dialog-footer'},[button(_('Close'),ui.hideModal)])
         ])]);
     },
-    manualAccount:function(account, yak) {
+    bindYak:function(account) {
+        var self=this;
+        var password=input('password','',{maxlength:128,autocomplete:'off'});
+        var transport=E('select',{},['UDP','TCP'].map(function(name){return E('option',{value:name},name);}));
+        transport.value='UDP';
+        var output=E('div',{class:'e5sip-qr-column'});
+        var feedback=E('p',{role:'status'});
+        var timeout;
+        function clear() {
+            clearTimeout(timeout);
+            dom.content(output,[]);
+            dom.content(feedback,[]);
+        }
+        function close() {
+            clear();
+            password.value='';
+            ui.hideModal();
+        }
+        password.addEventListener('input',clear);
+        transport.addEventListener('change',clear);
+        function show() {
+            showModal(_('Connect YakPhone'),[E('div',{class:'e5sip-dialog'},[
+                E('code',{},account.username+' @ '+connection(self.cfg)),
+                E('p',{},_('In YakPhone, scan this code from the SIP account screen. Connect the phone to the same LAN first.')),
+                E('p',{class:'e5sip-notice warn'},_('This code contains the SIP password. Keep it private. It is hidden here after 90 seconds. Reset the SIP password to invalidate any copies.')),
+                field(_('Current SIP password'),password),
+                field(_('Transport'),transport),
+                output,feedback,
+                E('div',{class:'e5sip-dialog-footer'},[
+                    button(_('Close'),close),
+                    button(_('Yak push'),function(){close();return self.selectTab('yak',account.username);}),
+                    button(_('Generate QR code'),generate,true)
+                ])
+            ])]);
+        }
+        function generate() {
+            clear();
+            if(!password.value) {
+                dom.content(feedback,E('span',{},_('Use the current password of an enabled SIP account.')));
+                return;
+            }
+            var value=password.value;
+            password.value='';
+            return self.busy(_('Generating binding code…'),function(){
+                return methods.yak_qr(account.username,value,transport.value);
+            },function(err){
+                dom.content(feedback,E('span',{},err.message));
+                show();
+            }).then(function(result){
+                dom.content(output,E('img',{src:result.png,alt:_('YakPhone account QR code'),class:'e5sip-qr e5sip-yak-qr'}));
+                show();
+                timeout=setTimeout(function(){
+                    clear();
+                    dom.content(feedback,E('span',{},_('The QR code is hidden. Generate it again to scan.')));
+                },90000);
+            }).catch(function(){});
+        }
+        show();
+    },
+    manualAccount:function(account) {
         var self=this, server=connection(this.cfg);
         function line(label,value){return field(label,E('div',{class:'e5sip-copy-row'},[input('text',value,{readonly:true}),button(_('Copy'),function(){return self.copy(value);})]));}
-        showModal(yak ? _('Connect YakPhone') : _('Manual connection'),[E('div',{class:'e5sip-dialog'},[
-            yak ? E('p',{class:'e5sip-notice'},_('YakPhone QR import is pending. Enter the connection details in YakPhone manually.')) : null,
+        showModal(_('Manual connection'),[E('div',{class:'e5sip-dialog'},[
             E('p',{},_('Use these values when adding a third-party SIP account. The saved password is never returned by this page.')),
             line(_('Account'),account.username),line(_('Server / outbound proxy'),server),line(_('SIP address'),'sip:'+account.username+'@'+server),line(_('SIP realm'),this.cfg.realm),
             E('p',{class:'e5sip-muted'},_('UDP or TCP · PCMU / 8000 Hz · Media encryption optional. Always use this gateway as the outbound proxy.')),
             E('div',{class:'e5sip-dialog-footer'},[
                 button(_('Close'),ui.hideModal),
-                yak ? button(_('Yak push'),function(){ui.hideModal();return self.selectTab('yak',account.username);},true) :
-                    account.enabled ? button(_('Scan to bind'),function(){return self.chooseBinding(account);},true) : null
+                account.enabled ? button(_('Scan to bind'),function(){return self.chooseBinding(account);},true) : null
             ])
         ])]);
     },

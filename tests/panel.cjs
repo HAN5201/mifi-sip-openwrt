@@ -31,6 +31,7 @@ function fixture(){
   if(method==='config')return clone(f.cfg);if(method==='status')return clone(f.status);
   if(method==='yak_settings')return {accounts:f.cfg.accounts.map(a=>({username:a.username,slot:a.sim,incoming:a.enabled&&a.incoming,enabled:!!f.yak?.enabled,token_set:!!f.yak?.token_set}))};
   if(method==='yak_save')f.yak={enabled:args[1],token_set:!args[3]&&(!!args[2]||!!f.yak?.token_set)};
+  if(method==='yak_qr')return {png:'data:image/png;base64,yakfixture'};
   if(method==='addresses')return {addresses:[{interface:'br-lan',address:'192.168.77.1'}]};
   if(method==='account'){let a=f.cfg.accounts.find(a=>a.username===args[0]);const fresh=!a;if(!a){a={username:args[0]};f.cfg.accounts.push(a);}Object.assign(a,{enabled:args[2],incoming:args[3],sim:args[4]});return {ok:true,...(fresh&&!args[1]?{password:'generated-fixture-password'}:{})};}
   if(method==='delete')f.cfg.accounts=f.cfg.accounts.filter(a=>a.username!==args[0]);
@@ -79,7 +80,10 @@ function fixture(){
  assert.ok(text(p.accounts).includes('UDP · 192.168.77.20:5000'));p.accountFilter.value='offline';p.accountFilter.dispatch('change');assert.ok(text(p.accounts).includes('No matching accounts.'));
  p.accountFilter.value='all';p.accountSearch.value='missing';p.accountSearch.dispatch('input');assert.ok(text(p.accounts).includes('No matching accounts.'));p.accountSearch.value='';p.accountSearch.dispatch('input');
  assert.deepEqual(Object.keys(p.tabs),['overview','clients','settings','yak','help']);
- click(p.accounts,'Scan to bind');click(f.modal,'YakPhone');assert.ok(text(f.modal).includes('QR import is pending'));assert.equal(f.invokeCount('provision'),0);
+ click(p.accounts,'Scan to bind');click(f.modal,'YakPhone');assert.ok(text(f.modal).includes('contains the SIP password'));assert.equal(f.invokeCount('provision'),0);
+ click(f.modal,'Generate QR code');assert.equal(f.invokeCount('yak_qr'),0);
+ nodes(f.modal,'input').find(n=>n.attrs.type==='password').value='valid-password-1234';nodes(f.modal,'select')[0].value='TCP';
+ click(f.modal,'Generate QR code');await settle();assert.deepEqual(f.calls.filter(c=>c.method==='yak_qr').at(-1).args,['phone','valid-password-1234','TCP']);assert.ok(nodes(f.modal,'img').some(n=>n.attrs.src==='data:image/png;base64,yakfixture'));assert.equal(nodes(f.modal,'input').find(n=>n.attrs.type==='password').value,'');
  click(f.modal,'Yak push');await settle();assert.equal(p.panes.yak.hidden,false);assert.equal(nodes(p.panes.yak,'select')[0].value,'phone');
  let yakEnabled=nodes(p.panes.yak,'input').find(n=>n.attrs.type==='checkbox');assert.equal(yakEnabled.checked,false);yakEnabled.checked=true;
  p.yakToken.value='fixture-token';click(p.panes.yak,'Save');await settle();assert.deepEqual(f.calls.filter(c=>c.method==='yak_save').at(-1).args,['phone',true,'fixture-token',false]);assert.equal(p.yakToken.value,'');
