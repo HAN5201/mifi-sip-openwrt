@@ -1,7 +1,6 @@
 package yak
 
 import (
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -18,25 +17,22 @@ type binding struct {
 	Account map[string]any `json:"account"`
 }
 
-func bindingPayload(cfg config.Config, username, password, transport string) ([]byte, error) {
+func bindingPayload(cfg config.Config, username, transport string) ([]byte, error) {
 	if !cfg.Enabled {
 		return nil, errors.New("provisioning_unavailable")
 	}
 	if transport != "UDP" && transport != "TCP" {
 		return nil, errors.New("invalid_yak_transport")
 	}
-	if len(password) < 12 || len(password) > 128 {
-		return nil, errors.New("yak_password_mismatch")
-	}
-	matched := false
+	var password string
 	for _, account := range cfg.Accounts {
 		if account.Username == username && account.Enabled {
-			matched = subtle.ConstantTimeCompare([]byte(account.Password), []byte(password)) == 1
+			password = account.Password
 			break
 		}
 	}
-	if !matched {
-		return nil, errors.New("yak_password_mismatch")
+	if password == "" {
+		return nil, errors.New("provisioning_unavailable")
 	}
 	host, portText, err := net.SplitHostPort(cfg.Listen)
 	if err != nil {
@@ -68,8 +64,8 @@ func bindingPayload(cfg config.Config, username, password, transport string) ([]
 	})
 }
 
-func BindingQR(cfg config.Config, username, password, transport string) (string, error) {
-	payload, err := bindingPayload(cfg, username, password, transport)
+func BindingQR(cfg config.Config, username, transport string) (string, error) {
+	payload, err := bindingPayload(cfg, username, transport)
 	if err != nil {
 		return "", err
 	}

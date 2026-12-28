@@ -190,11 +190,11 @@ func (s Service) Invoke(method string, raw json.RawMessage) (any, error) {
 		return cfg.Redacted(), nil
 	}
 	if method == "yak_qr" {
-		var request struct{ Username, Password, Transport string }
+		var request struct{ Username, Transport string }
 		if json.Unmarshal(raw, &request) != nil || request.Username == "" {
 			return nil, errors.New("invalid_request")
 		}
-		png, err := yak.BindingQR(cfg, request.Username, request.Password, request.Transport)
+		png, err := yak.BindingQR(cfg, request.Username, request.Transport)
 		if err != nil {
 			return nil, err
 		}

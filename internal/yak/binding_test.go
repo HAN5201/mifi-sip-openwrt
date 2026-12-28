@@ -18,7 +18,7 @@ func TestNativeBindingPayloadUsesGatewayEndpoint(t *testing.T) {
 	const password = `fixture:password"with?escapes`
 	cfg.Accounts = []config.Account{{Username: "test.phone", Password: password, Enabled: true}}
 
-	body, err := bindingPayload(cfg, "test.phone", password, "TCP")
+	body, err := bindingPayload(cfg, "test.phone", "TCP")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestNativeBindingPayloadUsesGatewayEndpoint(t *testing.T) {
 		len(a.EnabledAudioCodecs) != 1 || a.EnabledAudioCodecs[0] != "PCMU" {
 		t.Fatal("native QR payload did not preserve the expected account settings")
 	}
-	qr, err := BindingQR(cfg, "test.phone", password, "UDP")
+	qr, err := BindingQR(cfg, "test.phone", "UDP")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,14 +60,14 @@ func TestNativeBindingPayloadUsesGatewayEndpoint(t *testing.T) {
 	if _, err := png.Decode(base64.NewDecoder(base64.StdEncoding, strings.NewReader(encoded))); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = BindingQR(cfg, "test.phone", "incorrect-password", "UDP"); err == nil {
-		t.Fatal("generated QR for incorrect password")
+	if _, err = BindingQR(cfg, "absent", "UDP"); err == nil {
+		t.Fatal("generated QR for an unknown account")
 	}
-	if _, err = BindingQR(cfg, "test.phone", password, "TLS"); err == nil {
+	if _, err = BindingQR(cfg, "test.phone", "TLS"); err == nil {
 		t.Fatal("generated QR for unsupported transport")
 	}
 	cfg.Accounts[0].Enabled = false
-	if _, err = BindingQR(cfg, "test.phone", password, "UDP"); err == nil {
+	if _, err = BindingQR(cfg, "test.phone", "UDP"); err == nil {
 		t.Fatal("generated QR for disabled account")
 	}
 }

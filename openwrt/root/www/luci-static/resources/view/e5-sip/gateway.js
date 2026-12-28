@@ -18,7 +18,7 @@ methods.account = rpc.declare({object:'e5-sip', method:'account', params:['usern
 methods.service = rpc.declare({object:'e5-sip', method:'service', params:['action']});
 methods.provision = rpc.declare({object:'e5-sip', method:'provision', params:['username','origin','companion']});
 methods.yak_save = rpc.declare({object:'e5-sip', method:'yak_save', params:['username','enabled','token','remove','mode','url','api_key']});
-methods.yak_qr = rpc.declare({object:'e5-sip', method:'yak_qr', params:['username','password','transport']});
+methods.yak_qr = rpc.declare({object:'e5-sip', method:'yak_qr', params:['username','transport']});
 
 var errors = {
     invalid_listen_address:_('Enter a LAN IPv4 address and port.'),
@@ -43,7 +43,6 @@ var errors = {
     yak_push_failed:_('Could not reach the Yak push service.'),
     yak_push_rejected:_('The Yak push service rejected the notification.'),
     invalid_yak_transport:_('Select UDP or TCP.'),
-    yak_password_mismatch:_('Use the current password of an enabled SIP account.'),
     interface_discovery_failed:_('Device addresses are unavailable. Enter the listener address manually.')
 };
 var audioReasons = {
@@ -168,75 +167,97 @@ return view.extend({
     deleteAccount:function(account){this.confirmAccount(account,'delete');},
     unbindAccount:function(account){this.confirmAccount(account,'unbind');},
     enableAccount:function(account) {this.busy(_('Enabling account…'),function(){return methods.account(account.username,'',true,account.incoming,account.sim);}).then(L.bind(this.refresh,this)).catch(function(){});},
+    bindingAccount:function(account,details) {
+        return E('section',{class:'e5sip-bind-accounts'},[
+            E('div',{class:'e5sip-bind-account-title'},[E('strong',{},account.username),badge(this.accountLabel(account.sim))]),
+            details
+        ]);
+    },
+    bindingGuide:function(steps) {
+        return E('div',{class:'e5sip-bind-guide'},[
+            E('h3',{},_('Scan to bind')),
+            E('ol',{},steps.map(function(step){return E('li',{},step);}))
+        ]);
+    },
     chooseBinding:function(account) {
         var self=this;
-        showModal(_('Scan to bind'),[E('div',{class:'e5sip-dialog'},[
-            E('code',{},account.username),
-            E('div',{class:'e5sip-actions'},[
-                button('Linphone',function(){return self.bindAccount(account);},true),
-                button('YakPhone',function(){self.bindYak(account);})
+        function choice(name,description,action) {
+            var id='e5sip-choice-'+name;
+            return button([
+                E('span',{class:'e5sip-client-choice-copy'},[
+                    E('strong',{},name),E('span',{id:id,class:'e5sip-muted'},description)
+                ]),
+                E('span',{class:'e5sip-client-choice-arrow','aria-hidden':'true'},'→')
+            ],action,false,{class:'cbi-button e5sip-client-choice','aria-label':name,'aria-describedby':id});
+        }
+        var dialog=showModal(_('Scan to bind'),[E('div',{class:'e5sip-bind e5sip-client-picker'},[
+            this.bindingAccount(account,E('code',{},connection(this.cfg))),
+            E('div',{class:'e5sip-client-choices'},[
+                choice('Linphone',_('Import by QR code or provisioning link.'),function(){return self.bindAccount(account);}),
+                choice('YakPhone',_('Scan a QR code in the SIP account screen.'),function(){return self.bindYak(account);})
             ]),
-            E('div',{class:'e5sip-dialog-footer'},[button(_('Close'),ui.hideModal)])
+            E('div',{class:'e5sip-dialog-footer e5sip-picker-footer'},[button(_('Close'),ui.hideModal)])
         ])]);
+        if(dialog)dialog.classList.toggle('e5sip-picker-modal',true);
     },
     bindYak:function(account) {
         var self=this;
-        var password=input('password','',{maxlength:128,autocomplete:'off'});
         var transport=E('select',{},['UDP','TCP'].map(function(name){return E('option',{value:name},name);}));
         transport.value='UDP';
-        var output=E('div',{class:'e5sip-qr-column'});
-        var feedback=E('p',{role:'status'});
+        var output=E('div',{class:'e5sip-yak-code'});
+        var feedback=E('p',{class:'e5sip-muted',role:'status'});
+        var generateButton=button(_('Generate again'),generate);
         var timeout;
-        function clear() {
+        function hideCode(message) {
             clearTimeout(timeout);
-            dom.content(output,[]);
-            dom.content(feedback,[]);
+            dom.content(output,E('div',{class:'e5sip-qr-placeholder','aria-hidden':'true'},_('QR code')));
+            dom.content(feedback,E('span',{},message || ''));
         }
         function close() {
-            clear();
-            password.value='';
+            hideCode();
             ui.hideModal();
         }
-        password.addEventListener('input',clear);
-        transport.addEventListener('change',clear);
+        transport.addEventListener('change',generate);
         function show() {
-            showModal(_('Connect YakPhone'),[E('div',{class:'e5sip-dialog'},[
-                E('code',{},account.username+' @ '+connection(self.cfg)),
-                E('p',{},_('In YakPhone, scan this code from the SIP account screen. Connect the phone to the same LAN first.')),
-                E('p',{class:'e5sip-notice warn'},_('This code contains the SIP password. Keep it private. It is hidden here after 90 seconds. Reset the SIP password to invalidate any copies.')),
-                field(_('Current SIP password'),password),
-                field(_('Transport'),transport),
-                output,feedback,
-                E('div',{class:'e5sip-dialog-footer'},[
-                    button(_('Close'),close),
+            var dialog=showModal(_('Connect YakPhone'),[E('div',{class:'e5sip-bind'},[
+                self.bindingAccount(account,E('code',{},connection(self.cfg))),
+                E('div',{class:'e5sip-bind-main'},[
+                    E('div',{class:'e5sip-qr-column'},[output,E('div',{class:'e5sip-qr-meta'},[feedback])]),
+                    self.bindingGuide([
+                        _('Connect the phone to this device Wi-Fi or the same LAN.'),
+                        _('In YakPhone, open the QR scanner from the SIP account screen.'),
+                        _('Import this configuration and wait for the account to register.')
+                    ])
+                ]),
+                E('div',{class:'e5sip-yak-controls'},[
+                    E('small',{class:'e5sip-muted'},_('This QR code contains your SIP password. Keep it private.')),
+                    field(_('Transport'),transport)
+                ]),
+                E('div',{class:'e5sip-dialog-footer e5sip-yak-footer'},[
                     button(_('Yak push'),function(){close();return self.selectTab('yak',account.username);}),
-                    button(_('Generate QR code'),generate,true)
+                    generateButton,
+                    button(_('Close'),close,true)
                 ])
             ])]);
+            if(dialog)dialog.classList.toggle('e5sip-bind-modal',true);
         }
         function generate() {
-            clear();
-            if(!password.value) {
-                dom.content(feedback,E('span',{},_('Use the current password of an enabled SIP account.')));
-                return;
-            }
-            var value=password.value;
-            password.value='';
+            hideCode();
             return self.busy(_('Generating binding code…'),function(){
-                return methods.yak_qr(account.username,value,transport.value);
+                return methods.yak_qr(account.username,transport.value);
             },function(err){
-                dom.content(feedback,E('span',{},err.message));
+                hideCode(err.message);
                 show();
             }).then(function(result){
-                dom.content(output,E('img',{src:result.png,alt:_('YakPhone account QR code'),class:'e5sip-qr e5sip-yak-qr'}));
+                dom.content(output,E('img',{src:result.png,alt:_('YakPhone account QR code'),class:'e5sip-qr e5sip-yak-qr',width:320,height:320}));
+                dom.content(feedback,E('span',{},_('Hidden after 90 seconds')));
                 show();
                 timeout=setTimeout(function(){
-                    clear();
-                    dom.content(feedback,E('span',{},_('The QR code is hidden. Generate it again to scan.')));
+                    hideCode(_('The QR code is hidden. Generate it again to scan.'));
                 },90000);
             }).catch(function(){});
         }
-        show();
+        return generate();
     },
     manualAccount:function(account) {
         var self=this, server=connection(this.cfg);
@@ -269,13 +290,14 @@ return view.extend({
             transport.addEventListener('change',function(){return self.bindAccount(account,companion,transport.value);});
             self.binding={expires:Date.parse(code.expires),note:E('p',{class:'e5sip-muted',role:'status'})};self.updateBinding();
             var dialog=showModal(_('Bind Linphone'),[E('div',{class:'e5sip-bind'},[
-                E('section',{class:'e5sip-bind-accounts'},[
-                    E('div',{class:'e5sip-bind-account-title'},[E('strong',{},account.username),badge(self.accountLabel(account.sim))]),
-                    others.length?field(_('Also bind another slot'),paired,_('Choose both accounts, then scan this code once to register both slots.')):E('p',{class:'e5sip-muted'},_('Create an enabled account for the other slot to bind both slots.'))
-                ]),
+                self.bindingAccount(account,others.length?field(_('Also bind another slot'),paired,_('Choose both accounts, then scan this code once to register both slots.')):E('p',{class:'e5sip-muted'},_('Create an enabled account for the other slot to bind both slots.'))),
                 E('div',{class:'e5sip-bind-main'},[
                     E('div',{class:'e5sip-qr-column'},[E('img',{class:'e5sip-qr',src:code.png,alt:_('Linphone binding QR code'),width:320,height:320}),E('div',{class:'e5sip-qr-meta'},[self.binding.note,E('a',{class:'e5sip-qr-save',href:code.png,download:'linphone-binding.png'},_('Save QR image'))])]),
-                    E('div',{class:'e5sip-bind-guide'},[E('h3',{},_('Scan to bind')),E('ol',{},[E('li',{},_('Connect the phone to this device Wi-Fi or the same LAN.')),E('li',{},_('In Linphone, open the QR scanner or Provisioning Link.')),E('li',{},_('Import this configuration and wait for the account to register.'))])])
+                    self.bindingGuide([
+                        _('Connect the phone to this device Wi-Fi or the same LAN.'),
+                        _('In Linphone, open the QR scanner or Provisioning Link.'),
+                        _('Import this configuration and wait for the account to register.')
+                    ])
                 ]),
                 E('div',{class:'e5sip-bind-link'},[E('div',{class:'e5sip-bind-link-title'},[E('label',{class:'e5sip-label',for:'e5sip-provision-link'},_('Provisioning link')),origins.length>1?transport:'']),E('div',{class:'e5sip-copy-row'},[link,button(_('Copy link'),function(){return self.copy(code.url);})]),E('small',{class:'e5sip-muted'},downloadOrigin.indexOf('http:')===0?_('HTTP sends account credentials without encryption. Use only on a trusted LAN.'):origins.length>1?_('If Linphone rejects the device certificate, select HTTP on a trusted LAN.'):_('On the same phone, copy this link into Linphone Provisioning Link.'))]),
                 E('details',{class:'e5sip-bind-details'},[E('summary',{},_('Binding details')),E('p',{},_('This code grants calls and SMS access to the selected accounts. Importing remote configuration can replace existing Linphone accounts and credentials. Share it only with the intended client.')),E('p',{},_('Generating another code invalidates this one. Closing this window does not revoke it.'))])

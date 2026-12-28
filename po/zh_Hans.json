@@ -604,12 +604,7 @@
   "Enable this SIP account and allow incoming calls for automatic push.": "自动推送需要启用此 SIP 账号并允许接收来电。",
   "Remove token": "移除令牌",
   "Select UDP or TCP.": "请选择 UDP 或 TCP。",
-  "Use the current password of an enabled SIP account.": "请输入已启用 SIP 账号的当前密码。",
-  "In YakPhone, scan this code from the SIP account screen. Connect the phone to the same LAN first.": "先将手机连接到同一局域网，然后在 YakPhone 的 SIP 账号页面扫码导入。",
-  "This code contains the SIP password. Keep it private. It is hidden here after 90 seconds. Reset the SIP password to invalidate any copies.": "二维码包含 SIP 密码，请勿截图或转发。90 秒后页面会隐藏二维码。重置 SIP 密码可使已保存的二维码失效。",
-  "Current SIP password": "当前 SIP 密码",
   "Transport": "传输协议",
-  "Generate QR code": "生成二维码",
   "YakPhone account QR code": "YakPhone 账号二维码",
   "The QR code is hidden. Generate it again to scan.": "二维码已隐藏。如需扫码，请重新生成。",
   "Clear push settings": "清除推送配置",
@@ -628,5 +623,11 @@
   "Send a test incoming-call notification using the saved push settings?": "要使用已保存的推送设置发送一条测试来电通知吗？",
   "The self-hosted service accepted the test notification.": "自建服务已接收测试通知请求。",
   "Use HTTPS for a remote server. HTTP is available for loopback addresses.": "远程服务请使用 HTTPS。本机回环地址可使用 HTTP。",
-  "Yak hosted": "Yak 托管推送"
+  "Yak hosted": "Yak 托管推送",
+  "Hidden after 90 seconds": "90 秒后隐藏",
+  "Import by QR code or provisioning link.": "支持扫码或通过配置链接导入。",
+  "In YakPhone, open the QR scanner from the SIP account screen.": "在 YakPhone 的 SIP 账号页面打开扫码功能。",
+  "QR code": "二维码",
+  "Scan a QR code in the SIP account screen.": "在 SIP 账号页面扫码导入。",
+  "This QR code contains your SIP password. Keep it private.": "二维码包含 SIP 密码，请勿分享。"
 }

@@ -604,12 +604,7 @@
   "Enable this SIP account and allow incoming calls for automatic push.": "Otomatik bildirim için bu SIP hesabını etkinleştirin ve gelen aramalara izin verin.",
   "Remove token": "Belirteci kaldır",
   "Select UDP or TCP.": "UDP veya TCP seçin.",
-  "Use the current password of an enabled SIP account.": "Etkin bir SIP hesabının güncel parolasını kullanın.",
-  "In YakPhone, scan this code from the SIP account screen. Connect the phone to the same LAN first.": "Önce telefonu aynı yerel ağa bağlayın. Ardından YakPhone’un SIP hesabı ekranından bu kodu tarayın.",
-  "This code contains the SIP password. Keep it private. It is hidden here after 90 seconds. Reset the SIP password to invalidate any copies.": "Bu kod SIP parolasını içerir. Paylaşmayın. Kod 90 saniye sonra burada gizlenir. Kopyaları geçersiz kılmak için SIP parolasını sıfırlayın.",
-  "Current SIP password": "Güncel SIP parolası",
   "Transport": "Taşıma protokolü",
-  "Generate QR code": "QR kodu oluştur",
   "YakPhone account QR code": "YakPhone hesap QR kodu",
   "The QR code is hidden. Generate it again to scan.": "QR kodu gizlendi. Taramak için yeniden oluşturun.",
   "Clear push settings": "Bildirim ayarlarını temizle",
@@ -628,5 +623,11 @@
   "Send a test incoming-call notification using the saved push settings?": "Kayıtlı bildirim ayarlarıyla bir test arama bildirimi gönderilsin mi?",
   "The self-hosted service accepted the test notification.": "Kendi sunucunuz test bildirimini kabul etti.",
   "Use HTTPS for a remote server. HTTP is available for loopback addresses.": "Uzak sunucu için HTTPS kullanın. Geri döngü adreslerinde HTTP kullanılabilir.",
-  "Yak hosted": "Yak tarafından barındırılan"
+  "Yak hosted": "Yak tarafından barındırılan",
+  "Hidden after 90 seconds": "90 saniye sonra gizlenir",
+  "Import by QR code or provisioning link.": "QR koduyla veya yapılandırma bağlantısıyla içe aktarın.",
+  "In YakPhone, open the QR scanner from the SIP account screen.": "YakPhone’un SIP hesabı ekranından QR tarayıcısını açın.",
+  "QR code": "QR kodu",
+  "Scan a QR code in the SIP account screen.": "SIP hesabı ekranında QR kodunu tarayın.",
+  "This QR code contains your SIP password. Keep it private.": "Bu QR kodu SIP parolanızı içerir. Paylaşmayın."
 }

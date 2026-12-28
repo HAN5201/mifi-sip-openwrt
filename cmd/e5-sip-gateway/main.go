@@ -527,7 +527,7 @@ func rpcMethods() map[string]any {
 		"yak_settings": map[string]any{},
 		"yak_save":     map[string]any{"username": "", "enabled": false, "token": "", "remove": false, "mode": "", "url": "", "api_key": ""},
 		"yak_test":     map[string]any{"username": ""},
-		"yak_qr":       map[string]any{"username": "", "password": "", "transport": ""},
+		"yak_qr":       map[string]any{"username": "", "transport": ""},
 		"account":      map[string]any{"username": "", "password": "", "enabled": false, "incoming": false, "sim": 0},
 		"delete":       map[string]any{"username": ""}, "service": map[string]any{"action": ""},
 		"provision": map[string]any{"username": "", "origin": "", "companion": ""}, "revoke": map[string]any{"username": ""},

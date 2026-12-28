@@ -604,12 +604,7 @@
   "Enable this SIP account and allow incoming calls for automatic push.": "Enable this SIP account and allow incoming calls for automatic push.",
   "Remove token": "Remove token",
   "Select UDP or TCP.": "Select UDP or TCP.",
-  "Use the current password of an enabled SIP account.": "Use the current password of an enabled SIP account.",
-  "In YakPhone, scan this code from the SIP account screen. Connect the phone to the same LAN first.": "In YakPhone, scan this code from the SIP account screen. Connect the phone to the same LAN first.",
-  "This code contains the SIP password. Keep it private. It is hidden here after 90 seconds. Reset the SIP password to invalidate any copies.": "This code contains the SIP password. Keep it private. It is hidden here after 90 seconds. Reset the SIP password to invalidate any copies.",
-  "Current SIP password": "Current SIP password",
   "Transport": "Transport",
-  "Generate QR code": "Generate QR code",
   "YakPhone account QR code": "YakPhone account QR code",
   "The QR code is hidden. Generate it again to scan.": "The QR code is hidden. Generate it again to scan.",
   "Clear push settings": "Clear push settings",
@@ -628,5 +623,11 @@
   "Send a test incoming-call notification using the saved push settings?": "Send a test incoming-call notification using the saved push settings?",
   "The self-hosted service accepted the test notification.": "The self-hosted service accepted the test notification.",
   "Use HTTPS for a remote server. HTTP is available for loopback addresses.": "Use HTTPS for a remote server. HTTP is available for loopback addresses.",
-  "Yak hosted": "Yak hosted"
+  "Yak hosted": "Yak hosted",
+  "Hidden after 90 seconds": "Hidden after 90 seconds",
+  "Import by QR code or provisioning link.": "Import by QR code or provisioning link.",
+  "In YakPhone, open the QR scanner from the SIP account screen.": "In YakPhone, open the QR scanner from the SIP account screen.",
+  "QR code": "QR code",
+  "Scan a QR code in the SIP account screen.": "Scan a QR code in the SIP account screen.",
+  "This QR code contains your SIP password. Keep it private.": "This QR code contains your SIP password. Keep it private."
 }

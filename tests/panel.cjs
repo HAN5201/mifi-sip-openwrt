@@ -18,7 +18,7 @@ const E=(tag,attrs,children)=>new Element(tag,attrs,children);
 const walk=node=>node instanceof Element?[node,...node.children.flatMap(walk)]:[];
 const text=node=>node instanceof Element?node.children.map(text).join(''):String(node??'');
 const nodes=(node,tag)=>walk(node).filter(n=>n.tag===tag);
-const click=(node,label)=>{const b=nodes(node,'button').find(n=>text(n)===label);assert.ok(b,'Missing button: '+label);assert.ok(!b.disabled,'Disabled button: '+label);b.dispatch('click');};
+const click=(node,label)=>{const b=nodes(node,'button').find(n=>text(n)===label||n.attrs['aria-label']===label);assert.ok(b,'Missing button: '+label);assert.ok(!b.disabled,'Disabled button: '+label);b.dispatch('click');};
 const clone=value=>JSON.parse(JSON.stringify(value));
 const settle=async()=>{for(let i=0;i<12;i++)await new Promise(resolve=>setImmediate(resolve));};
 function fixture(){
@@ -80,10 +80,10 @@ function fixture(){
  assert.ok(text(p.accounts).includes('UDP · 192.168.77.20:5000'));p.accountFilter.value='offline';p.accountFilter.dispatch('change');assert.ok(text(p.accounts).includes('No matching accounts.'));
  p.accountFilter.value='all';p.accountSearch.value='missing';p.accountSearch.dispatch('input');assert.ok(text(p.accounts).includes('No matching accounts.'));p.accountSearch.value='';p.accountSearch.dispatch('input');
  assert.deepEqual(Object.keys(p.tabs),['overview','clients','settings','yak','help']);
- click(p.accounts,'Scan to bind');click(f.modal,'YakPhone');assert.ok(text(f.modal).includes('contains the SIP password'));assert.equal(f.invokeCount('provision'),0);
- click(f.modal,'Generate QR code');assert.equal(f.invokeCount('yak_qr'),0);
- nodes(f.modal,'input').find(n=>n.attrs.type==='password').value='valid-password-1234';nodes(f.modal,'select')[0].value='TCP';
- click(f.modal,'Generate QR code');await settle();assert.deepEqual(f.calls.filter(c=>c.method==='yak_qr').at(-1).args,['phone','valid-password-1234','TCP']);assert.ok(nodes(f.modal,'img').some(n=>n.attrs.src==='data:image/png;base64,yakfixture'));assert.equal(nodes(f.modal,'input').find(n=>n.attrs.type==='password').value,'');
+ click(p.accounts,'Scan to bind');assert.equal(nodes(f.modal,'button').filter(n=>n.attrs.class.includes('e5sip-client-choice')).length,2);
+ click(f.modal,'YakPhone');await settle();assert.ok(text(f.modal).includes('contains your SIP password'));assert.equal(f.invokeCount('provision'),0);
+ assert.deepEqual(f.calls.filter(c=>c.method==='yak_qr').at(-1).args,['phone','UDP']);assert.ok(nodes(f.modal,'img').some(n=>n.attrs.src==='data:image/png;base64,yakfixture'));assert.equal(nodes(f.modal,'input').filter(n=>n.attrs.type==='password').length,0);
+ const yakTransport=nodes(f.modal,'select')[0];yakTransport.value='TCP';yakTransport.dispatch('change');await settle();assert.deepEqual(f.calls.filter(c=>c.method==='yak_qr').at(-1).args,['phone','TCP']);
  click(f.modal,'Yak push');await settle();assert.equal(p.panes.yak.hidden,false);assert.equal(nodes(p.panes.yak,'select')[0].value,'phone');
  let yakEnabled=nodes(p.panes.yak,'input').find(n=>n.attrs.type==='checkbox');assert.equal(yakEnabled.checked,false);yakEnabled.checked=true;
  p.yakToken.value='fixture-token';click(p.panes.yak,'Save');await settle();assert.deepEqual(f.calls.filter(c=>c.method==='yak_save').at(-1).args,['phone',true,'fixture-token',false,'hosted','','']);assert.equal(p.yakToken.value,'');
