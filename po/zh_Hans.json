@@ -625,7 +625,7 @@
   "Use HTTPS for a remote server. HTTP is available for loopback addresses.": "远程服务请使用 HTTPS。本机回环地址可使用 HTTP。",
   "Yak hosted": "Yak 托管推送",
   "Hidden after 90 seconds": "90 秒后隐藏",
-  "Import by QR code or provisioning link.": "支持扫码或通过配置链接导入。",
+  "Import by QR code or provisioning link.": "扫码或导入配置链接。",
   "In YakPhone, open the QR scanner from the SIP account screen.": "在 YakPhone 的 SIP 账号页面打开扫码功能。",
   "QR code": "二维码",
   "Scan a QR code in the SIP account screen.": "在 SIP 账号页面扫码导入。",
