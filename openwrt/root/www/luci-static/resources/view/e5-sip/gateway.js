@@ -7,16 +7,17 @@
 'require e5-sip.ui as sipui';
 
 var methods = {};
-['status', 'config', 'addresses'].forEach(function(name) {
+['status', 'config', 'addresses', 'yak_settings'].forEach(function(name) {
     methods[name] = rpc.declare({object:'e5-sip', method:name});
 });
 methods.save = rpc.declare({object:'e5-sip', method:'save', params:['enabled','listen','realm','advertise_ip','mute_e5_receiver']});
 methods.account = rpc.declare({object:'e5-sip', method:'account', params:['username','password','enabled','incoming','sim']});
-['delete', 'rotate', 'revoke'].forEach(function(name) {
+['delete', 'rotate', 'revoke', 'yak_test'].forEach(function(name) {
     methods[name] = rpc.declare({object:'e5-sip', method:name, params:['username']});
 });
 methods.service = rpc.declare({object:'e5-sip', method:'service', params:['action']});
 methods.provision = rpc.declare({object:'e5-sip', method:'provision', params:['username','origin','companion']});
+methods.yak_save = rpc.declare({object:'e5-sip', method:'yak_save', params:['username','enabled','token','remove']});
 
 var errors = {
     invalid_listen_address:_('Enter a LAN IPv4 address and port.'),
@@ -33,6 +34,10 @@ var errors = {
     provisioning_unavailable:_('Binding is unavailable. Enable the gateway and account, then generate a new code.'),
     invalid_provisioning_origin:_('Open this page using the device LAN management address before generating a code.'),
     account_not_found:_('This account no longer exists. Refresh the account list.'),
+    invalid_yak_token:_('Enter a valid YakPhone push token.'),
+    yak_push_not_configured:_('Save a YakPhone push token first.'),
+    yak_push_failed:_('Could not reach the Yak push service.'),
+    yak_push_rejected:_('The Yak push service rejected the notification.'),
     interface_discovery_failed:_('Device addresses are unavailable. Enter the listener address manually.')
 };
 var audioReasons = {
@@ -106,7 +111,11 @@ return view.extend({
             this.update(data[1]);return data;
         },this)).catch(L.bind(function(err){this.showConnectionError(true);throw err;},this));
     },
-    selectTab:function(name) {Object.keys(this.panes).forEach(L.bind(function(key){this.panes[key].hidden=key!==name;this.tabs[key].setAttribute('aria-selected',String(key===name));this.tabs[key].classList.toggle('active',key===name);},this));},
+    selectTab:function(name, account) {
+        Object.keys(this.panes).forEach(L.bind(function(key){this.panes[key].hidden=key!==name;this.tabs[key].setAttribute('aria-selected',String(key===name));this.tabs[key].classList.toggle('active',key===name);},this));
+        if(this.yakToken)this.yakToken.value='';
+        if(name==='yak')return this.refreshYak(account);
+    },
     accountLabel:function(sim) {return sim===0 ? _('Slot 0 (IMEI1)') : sim===1 ? _('Slot 1 (IMEI2)') : _('Unknown slot');},
     showSecret:function(account, secret) {
         var node=input('password',secret,{readonly:true,autocomplete:'off','aria-label':_('New password')});
@@ -114,7 +123,7 @@ return view.extend({
             E('p',{},_('This password is shown only now. Existing clients must import a new binding code or update their password.')),
             field(_('Account'),E('code',{},account.username)),field(_('New password'),node),
             E('div',{class:'e5sip-actions'},[button(_('Show password'),function(){node.type=node.type==='password'?'text':'password';}),button(_('Copy password'),L.bind(function(){return this.copy(secret);},this))]),
-            E('div',{class:'e5sip-dialog-footer'},[button(_('Close'),ui.hideModal),account.enabled ? button(_('Scan to bind'),L.bind(function(){return this.bindAccount(account);},this),true) : ''])
+            E('div',{class:'e5sip-dialog-footer'},[button(_('Close'),ui.hideModal),account.enabled ? button(_('Scan to bind'),L.bind(function(){return this.chooseBinding(account);},this),true) : ''])
         ])]);
     },
     editAccount:function(account) {
@@ -152,14 +161,30 @@ return view.extend({
     deleteAccount:function(account){this.confirmAccount(account,'delete');},
     unbindAccount:function(account){this.confirmAccount(account,'unbind');},
     enableAccount:function(account) {this.busy(_('Enabling account…'),function(){return methods.account(account.username,'',true,account.incoming,account.sim);}).then(L.bind(this.refresh,this)).catch(function(){});},
-    manualAccount:function(account) {
+    chooseBinding:function(account) {
+        var self=this;
+        showModal(_('Scan to bind'),[E('div',{class:'e5sip-dialog'},[
+            E('code',{},account.username),
+            E('div',{class:'e5sip-actions'},[
+                button('Linphone',function(){return self.bindAccount(account);},true),
+                button('YakPhone',function(){self.manualAccount(account,true);})
+            ]),
+            E('div',{class:'e5sip-dialog-footer'},[button(_('Close'),ui.hideModal)])
+        ])]);
+    },
+    manualAccount:function(account, yak) {
         var self=this, server=connection(this.cfg);
         function line(label,value){return field(label,E('div',{class:'e5sip-copy-row'},[input('text',value,{readonly:true}),button(_('Copy'),function(){return self.copy(value);})]));}
-        showModal(_('Manual connection'),[E('div',{class:'e5sip-dialog'},[
+        showModal(yak ? _('Connect YakPhone') : _('Manual connection'),[E('div',{class:'e5sip-dialog'},[
+            yak ? E('p',{class:'e5sip-notice'},_('YakPhone QR import is pending. Enter the connection details in YakPhone manually.')) : null,
             E('p',{},_('Use these values when adding a third-party SIP account. The saved password is never returned by this page.')),
             line(_('Account'),account.username),line(_('Server / outbound proxy'),server),line(_('SIP address'),'sip:'+account.username+'@'+server),line(_('SIP realm'),this.cfg.realm),
             E('p',{class:'e5sip-muted'},_('UDP or TCP · PCMU / 8000 Hz · Media encryption optional. Always use this gateway as the outbound proxy.')),
-            E('div',{class:'e5sip-dialog-footer'},[button(_('Close'),ui.hideModal),account.enabled ? button(_('Scan to bind'),function(){return self.bindAccount(account);},true) : ''])
+            E('div',{class:'e5sip-dialog-footer'},[
+                button(_('Close'),ui.hideModal),
+                yak ? button(_('Yak push'),function(){ui.hideModal();return self.selectTab('yak',account.username);},true) :
+                    account.enabled ? button(_('Scan to bind'),function(){return self.chooseBinding(account);},true) : null
+            ])
         ])]);
     },
     bindAccount:function(account,companion,downloadOrigin) {
@@ -222,7 +247,7 @@ return view.extend({
             return E('article',{class:'e5sip-account'},[
                 E('div',{class:'e5sip-heading'},[E('div',{},[E('h4',{},a.username),E('small',{class:'e5sip-muted'},self.accountLabel(a.sim))]),badge(!a.enabled ? _('Disabled') : r ? _('Registered') : _('Not registered'),!a.enabled ? '' : r ? 'good':'warn')]),
                 E('dl',{class:'e5sip-details'},[detail(_('Client'),r ? String(r.transport).toUpperCase()+' · '+r.endpoint : '—'),detail(_('Registration expires in'),r ? duration((Date.parse(r.expires)-self.deviceNow())/1000) : '—'),detail(_('Incoming calls and SMS'),a.incoming ? _('Enabled') : _('Disabled')),detail(_('SIP address'),'sip:'+a.username+'@'+connection(self.cfg))]),
-                E('div',{class:'e5sip-row-actions'},[a.enabled ? button(_('Scan to bind'),function(){return self.bindAccount(a);},true,{disabled:!self.cfg.enabled}) : button(_('Enable'),function(){self.enableAccount(a);},true),button(_('Connection details'),function(){self.manualAccount(a);}),button(_('Edit'),function(){self.editAccount(a);})]),
+                E('div',{class:'e5sip-row-actions'},[a.enabled ? button(_('Scan to bind'),function(){return self.chooseBinding(a);},true,{disabled:!self.cfg.enabled}) : button(_('Enable'),function(){self.enableAccount(a);},true),button(_('Connection details'),function(){self.manualAccount(a);}),button(_('Edit'),function(){self.editAccount(a);})]),
                 E('details',{class:'e5sip-account-more'},[E('summary',{},_('More actions')),E('div',{class:'e5sip-row-actions'},[button(_('Copy SIP address'),function(){return self.copy('sip:'+a.username+'@'+connection(self.cfg));}),a.enabled ? button(_('Unbind'),function(){self.unbindAccount(a);}) : '',button(_('Reset password'),function(){self.confirmAccount(a,'rotate');}),button(_('Delete'),function(){self.deleteAccount(a);})])])
             ]);
         });
@@ -267,6 +292,73 @@ return view.extend({
             return self.busy(_('Updating service…'),function(){return methods.service(f.enabled.checked ? 'restart':'stop');}).then(function(){self.restartRequired=false;return self.refresh();});
         }).catch(function(){});
     },
+    refreshYak:function(username) {
+        var self=this;
+        var request=methods.yak_settings().then(checked);
+        this.yakRequest=request;
+        this.yakToken=null;
+        dom.content(this.yakSettings,E('p',{role:'status'},_('Please wait…')));
+        return request.then(function(result){
+            if(self.yakRequest===request)self.renderYak(result.accounts,username);
+        }).catch(function(){
+            if(self.yakRequest===request)dom.content(self.yakSettings,[
+                E('p',{role:'alert'},_('Cannot load Yak push settings.')),
+                button(_('Retry'),function(){return self.refreshYak(username);})
+            ]);
+        });
+    },
+    renderYak:function(accounts,username) {
+        var self=this;
+        if(!accounts.length) {
+            dom.content(this.yakSettings,E('p',{},_('Create a SIP account under Clients first.')));
+            return;
+        }
+        var selected=accounts.find(function(account){return account.username===username;}) || accounts[0];
+        var select=E('select',{change:function(){self.renderYak(accounts,select.value);}},accounts.map(function(account){
+            return E('option',{value:account.username},account.username+' · '+self.accountLabel(account.slot));
+        }));
+        select.value=selected.username;
+        var enabled=input('checkbox');
+        enabled.checked=selected.enabled;
+        var token=input('password','',{autocomplete:'off',maxlength:514});
+        this.yakToken=token;
+        function save(remove) {
+            var value=remove ? '' : token.value.trim();
+            token.value='';
+            return self.busy(_('Please wait…'),function(){
+                return methods.yak_save(selected.username,!remove && enabled.checked,value,remove);
+            }).then(function(){
+                self.notify(_('Settings saved.'));
+                return self.refreshYak(selected.username);
+            }).catch(function(){});
+        }
+        function test() {
+            showModal(_('Send test push'),[E('div',{class:'e5sip-dialog'},[
+                E('p',{},_('Send a test incoming-call notification to the device using the saved token?')),
+                E('div',{class:'e5sip-dialog-footer'},[
+                    button(_('Cancel'),ui.hideModal),
+                    button(_('Send test push'),function(){
+                        return self.busy(_('Please wait…'),function(){return methods.yak_test(selected.username);}).then(function(){
+                            self.notify(_('The Yak service accepted the test notification.'));
+                        }).catch(function(){});
+                    },true)
+                ])
+            ])]);
+        }
+        dom.content(this.yakSettings,[
+            E('div',{class:'e5sip-fields'},[
+                field(_('Account'),select),
+                field(_('Enable incoming-call push'),enabled),
+                field(_('YakPhone push token'),token,selected.token_set ? _('A token is saved. Leave this field empty to keep it.') : _('Paste the push token from YakPhone.'))
+            ]),
+            selected.incoming ? null : E('p',{class:'e5sip-notice'},_('Enable this SIP account and allow incoming calls for automatic push.')),
+            E('div',{class:'e5sip-actions'},[
+                button(_('Save'),function(){return save(false);},true),
+                button(_('Remove token'),function(){return save(true);},false,{disabled:!selected.token_set}),
+                button(_('Send test push'),test,false,{disabled:!selected.token_set})
+            ])
+        ]);
+    },
     render:function(data) {
         var self=this;this.cfg=data[0];this.backend=data[1].backend;this.working=false;this.settingsDirty=false;this.restartRequired=false;
         this.cards=E('div',{class:'e5sip-stats'});this.accounts=E('div',{class:'e5sip-account-grid'});this.activity=E('section',{class:'e5sip-panel'});this.sms=E('section',{class:'e5sip-panel'});this.setup=E('section',{class:'e5sip-panel'});this.heroStatus=E('div',{class:'e5sip-header-status'});
@@ -282,6 +374,7 @@ return view.extend({
         this.settingsFields={enabled:enabled,listen:listen,realm:realm,advertise:advertise,receiver:receiver};
         [enabled,listen,realm,advertise,receiver].filter(Boolean).forEach(function(node){node.addEventListener('input',function(){self.settingsDirty=true;self.updateSettingsHint();});node.addEventListener('change',function(){self.settingsDirty=true;self.updateSettingsHint();});});
         var addresses=E('select',{'aria-label':_('Use a device address'),change:function(){if(this.value){var port=listen.value.split(':').pop();listen.value=this.value+':'+(/^\d+$/.test(port)?port:'5060');self.settingsDirty=true;self.updateSettingsHint();}this.value='';}},[E('option',{value:''},_('Use a device address'))].concat((data[2].addresses || []).map(function(item){return E('option',{value:item.address},item.interface+' · '+item.address);})));addresses.value='';
+        this.yakSettings=E('div');
         this.panes={
             overview:E('div',{class:'e5sip-pane'},[this.cards,E('div',{class:'e5sip-overview-grid'},[this.activity,this.sms]),this.setup]),
             clients:E('div',{class:'e5sip-pane',hidden:true},[panel(_('SIP accounts'),_('Registered accounts can call each other using their SIP addresses. Phone numbers still use the selected cellular slot. Internal audio is direct between LAN clients and is not included in cellular call recordings.'),[E('div',{class:'e5sip-toolbar'},[this.accountSearch,this.accountFilter,button(_('Add account'),function(){self.editAccount();},true)]),this.accounts])]),
@@ -290,6 +383,7 @@ return view.extend({
                 E('details',{class:'e5sip-advanced'},[E('summary',{},_('Advanced connection settings')),E('div',{class:'e5sip-fields'},[field(_('SIP realm'),realm,_('Authentication domain; clients should connect to the listener address.')),field(_('Advertised address'),advertise,_('Only override this when the client must use a different reachable address.'))])]),
                 E('div',{class:'e5sip-actions'},[button(_('Save'),function(){self.saveSettings(false);}),button(_('Save and restart'),function(){self.saveSettings(true);},true)])
             ]),panel(_('Service controls'),_('Stopping the service disconnects SIP clients but does not disable cellular networking.'),[E('div',{class:'e5sip-actions'},[button(_('Start'),function(){self.serviceAction('start');}),button(_('Restart'),function(){self.serviceAction('restart');}),button(_('Stop'),function(){self.serviceAction('stop');})])])]),
+            yak:E('div',{class:'e5sip-pane',hidden:true},[panel(_('Yak push'),_('Use YakPhone push to receive incoming-call notifications. The token is sent to the Yak push service.'),[this.yakSettings])]),
             help:E('div',{class:'e5sip-pane',hidden:true},[panel(_('Connect Linphone'),_('Scan a binding code for the simplest setup.'),[
                 E('ol',{class:'e5sip-guide'},[E('li',{},_('Connect the phone to this device Wi-Fi or the same LAN.')),E('li',{},_('Add an account under Clients and choose slot 0 (IMEI1) or slot 1 (IMEI2).')),E('li',{},_('Choose Scan to bind. On the same phone, copy the provisioning link into Linphone.')),E('li',{},_('Wait for Registered, then dial a phone number or send a plain-text message in Linphone.'))]),E('div',{class:'e5sip-actions'},[button(_('Manage clients'),function(){self.selectTab('clients');},true)])
             ]),panel(_('Common questions'),null,[
@@ -301,7 +395,7 @@ return view.extend({
             ])])
         };
         this.tabs={};var nav=E('nav',{class:'e5sip-tabs',role:'tablist','aria-label':_('Gateway sections')});
-        [['overview',_('Overview')],['clients',_('Clients')],['settings',_('Settings')],['help',_('Help')]].forEach(function(item){
+        [['overview',_('Overview')],['clients',_('Clients')],['settings',_('Settings')],['yak',_('Yak push')],['help',_('Help')]].forEach(function(item){
             var tab=button(item[1],function(){self.selectTab(item[0]);},false,{role:'tab','aria-selected':String(item[0]==='overview'),'aria-controls':'e5sip-'+item[0]});tab.id='e5sip-tab-'+item[0];self.tabs[item[0]]=tab;nav.appendChild(tab);
             self.panes[item[0]].id='e5sip-'+item[0];self.panes[item[0]].setAttribute('role','tabpanel');self.panes[item[0]].setAttribute('aria-labelledby',tab.id);
         });
@@ -309,7 +403,7 @@ return view.extend({
             sipui.stylesheet(),
             sipui.header(_('SIP gateway'),_('Your device slots, connected to Linphone.'),[this.heroStatus,button(_('Refresh'),function(){self.refresh().catch(function(){self.showConnectionError(true);});})]),
             this.feedback,this.connectionError,
-            E('div',{class:'e5sip-workspace'},[nav,E('div',{class:'e5sip-workspace-main'},[this.panes.overview,this.panes.clients,this.panes.settings,this.panes.help])])
+            E('div',{class:'e5sip-workspace'},[nav,E('div',{class:'e5sip-workspace-main'},Object.values(this.panes))])
         ]);
         this.update(data[1]);this.selectTab('overview');
         poll.add(function(){if(document.hidden || self.working)return Promise.resolve();return methods.status().then(checked).then(function(status){self.update(status);}).catch(function(){self.showConnectionError(true);});},5);

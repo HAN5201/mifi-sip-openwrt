@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -36,6 +37,7 @@ import (
 	"github.com/kanoqwq/e5-sip-gateway/internal/voicepcm"
 	"github.com/kanoqwq/e5-sip-gateway/internal/watch"
 	"github.com/kanoqwq/e5-sip-gateway/internal/webphone"
+	"github.com/kanoqwq/e5-sip-gateway/internal/yak"
 )
 
 func main() {
@@ -387,6 +389,18 @@ func run() error {
 	watchPaths = append(watchPaths, mailSettingsPath)
 	completed := make(chan error, 1)
 	go func() { completed <- srv.Serve(ctx) }()
+	push := yak.NewWatcher()
+	pushConfig := cfg
+	var observeMu sync.Mutex
+	observe := func(updated *config.Config) {
+		observeMu.Lock()
+		defer observeMu.Unlock()
+		if updated != nil {
+			pushConfig = *updated
+		}
+		snapshot := observeCallChange(srv, calls)
+		push.Observe(ctx, snapshot, pushConfig)
+	}
 	observed := make(chan error, 1)
 	go func() {
 		observed <- watch.Files(ctx, watchPaths, func(changed string) {
@@ -406,9 +420,10 @@ func run() error {
 					if proBackend != nil {
 						_ = refreshSlots()
 					}
+					observe(&c)
 				}
 			case cfg.VoiceStatus:
-				observeCallChange(srv, calls)
+				observe(nil)
 			case "/etc/e5-sms/inbox.json":
 				if messages, e := e5.ReadInbox(changed); e == nil {
 					srv.ObserveSMS(messages)
@@ -468,7 +483,7 @@ func run() error {
 			}
 			return fmt.Errorf("pro_observer_stopped: %w", err)
 		case <-proChanges:
-			observeCallChange(srv, calls)
+			observe(nil)
 			if err = control.Publish(*status, srv, true); err != nil {
 				return err
 			}
@@ -487,7 +502,7 @@ func run() error {
 	}
 }
 
-func observeCallChange(srv *gateway.Server, calls gateway.CallBackend) {
+func observeCallChange(srv *gateway.Server, calls gateway.CallBackend) e5.Snapshot {
 	snapshot, err := calls.Snapshot()
 	if err != nil {
 		// A failed observation is not proof that calls ended. Revoke the old
@@ -495,6 +510,7 @@ func observeCallChange(srv *gateway.Server, calls gateway.CallBackend) {
 		snapshot = e5.Snapshot{}
 	}
 	srv.ObserveCalls(snapshot)
+	return snapshot
 }
 
 // rpcd exec derives argument types from JSON sample values, not type names.
@@ -507,9 +523,12 @@ func rpcMethods() map[string]any {
 		"api_key_edit":   map[string]any{"id": "", "name": "", "scopes": []string{}, "slots": []int{}, "expires": ""},
 		"api_key_update": map[string]any{"id": "", "enabled": false}, "api_key_rotate": map[string]any{"id": ""}, "api_key_delete": map[string]any{"id": ""},
 		"status": map[string]any{}, "config": map[string]any{},
-		"save":    map[string]any{"enabled": false, "listen": "", "realm": "", "advertise_ip": "", "mute_e5_receiver": false},
-		"account": map[string]any{"username": "", "password": "", "enabled": false, "incoming": false, "sim": 0},
-		"delete":  map[string]any{"username": ""}, "service": map[string]any{"action": ""},
+		"save":         map[string]any{"enabled": false, "listen": "", "realm": "", "advertise_ip": "", "mute_e5_receiver": false},
+		"yak_settings": map[string]any{},
+		"yak_save":     map[string]any{"username": "", "enabled": false, "token": "", "remove": false},
+		"yak_test":     map[string]any{"username": ""},
+		"account":      map[string]any{"username": "", "password": "", "enabled": false, "incoming": false, "sim": 0},
+		"delete":       map[string]any{"username": ""}, "service": map[string]any{"action": ""},
 		"provision": map[string]any{"username": "", "origin": "", "companion": ""}, "revoke": map[string]any{"username": ""},
 		"addresses": map[string]any{}, "rotate": map[string]any{"username": ""},
 		"web_offer": map[string]any{"sdp": "", "slot": 0}, "web_close": map[string]any{"id": ""},

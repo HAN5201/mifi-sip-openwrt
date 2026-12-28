@@ -22,15 +22,21 @@ type Account struct {
 	Incoming bool   `json:"incoming"`
 }
 
+type YakPush struct {
+	Enabled bool   `json:"enabled"`
+	Token   string `json:"token"`
+}
+
 type Config struct {
-	Version        int       `json:"version"`
-	Enabled        bool      `json:"enabled"`
-	Listen         string    `json:"listen"`
-	AdvertiseIP    string    `json:"advertise_ip"`
-	Realm          string    `json:"realm"`
-	VoiceStatus    string    `json:"voice_status"`
-	MuteE5Receiver bool      `json:"mute_e5_receiver,omitempty"`
-	Accounts       []Account `json:"accounts"`
+	Version        int                `json:"version"`
+	Enabled        bool               `json:"enabled"`
+	Listen         string             `json:"listen"`
+	AdvertiseIP    string             `json:"advertise_ip"`
+	Realm          string             `json:"realm"`
+	VoiceStatus    string             `json:"voice_status"`
+	MuteE5Receiver bool               `json:"mute_e5_receiver,omitempty"`
+	Accounts       []Account          `json:"accounts"`
+	YakPush        map[string]YakPush `json:"yak_push,omitempty"`
 }
 
 func Default() Config {
@@ -40,6 +46,7 @@ func Default() Config {
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
 var realmPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$`)
+var yakTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_+/-]{32,512}={0,2}$`)
 
 func (c Config) Validate() error {
 	if c.Version != 1 {
@@ -83,6 +90,11 @@ func (c Config) Validate() error {
 		}
 		if a.SIM != 0 && a.SIM != 1 {
 			return errors.New("invalid_sim")
+		}
+	}
+	for user, push := range c.YakPush {
+		if !seen[user] || !yakTokenPattern.MatchString(push.Token) {
+			return errors.New("invalid_yak_token")
 		}
 	}
 	return nil
@@ -153,6 +165,7 @@ func NewPassword() (string, error) {
 }
 
 func (c Config) Redacted() Config {
+	c.YakPush = nil
 	c.Accounts = append([]Account{}, c.Accounts...)
 	for i := range c.Accounts {
 		c.Accounts[i].Password = ""

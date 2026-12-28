@@ -16,6 +16,41 @@ import (
 	"time"
 )
 
+func TestYakPushTokenIsWriteOnly(t *testing.T) {
+	service := Service{ConfigPath: filepath.Join(t.TempDir(), "config.json")}
+	cfg := config.Default()
+	cfg.Accounts = []config.Account{{Username: "phone", Password: "fixture-password", Enabled: true, Incoming: true, SIM: 1}}
+	if err := config.Save(service.ConfigPath, cfg); err != nil {
+		t.Fatal(err)
+	}
+	invoke := func(method string, params map[string]any) []byte {
+		t.Helper()
+		raw, _ := json.Marshal(params)
+		result, err := service.Invoke(method, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := json.Marshal(result)
+		return body
+	}
+	token := strings.Repeat("a", 64)
+	invoke("yak_save", map[string]any{"username": "phone", "enabled": true, "token": token})
+	for _, method := range []string{"yak_settings", "config"} {
+		if strings.Contains(string(invoke(method, nil)), token) {
+			t.Fatalf("%s exposed the Yak push token", method)
+		}
+	}
+	invoke("yak_save", map[string]any{"username": "phone", "enabled": false})
+	cfg, err := config.Load(service.ConfigPath)
+	if err != nil || cfg.YakPush["phone"] != (config.YakPush{Token: token}) {
+		t.Fatalf("disabling push did not retain the saved token: %v", err)
+	}
+	invoke("yak_save", map[string]any{"username": "phone", "remove": true})
+	if status := string(invoke("yak_settings", nil)); !strings.Contains(status, `"token_set":false`) {
+		t.Fatalf("removed token still marked as saved: %s", status)
+	}
+}
+
 func TestReceiverMuteSettingIsPersistedOnlyOnE5(t *testing.T) {
 	dir := t.TempDir()
 	store := provision.Store{Dir: filepath.Join(dir, "grants")}
