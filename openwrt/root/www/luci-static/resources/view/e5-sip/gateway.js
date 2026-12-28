@@ -187,7 +187,7 @@ return view.extend({
                 E('span',{class:'e5sip-client-choice-copy'},[
                     E('strong',{},name),E('span',{id:id,class:'e5sip-muted'},description)
                 ]),
-                E('span',{class:'e5sip-client-choice-arrow','aria-hidden':'true'},'→')
+                E('span',{class:'e5sip-client-choice-arrow','aria-hidden':'true'})
             ],action,false,{class:'cbi-button e5sip-client-choice','aria-label':name,'aria-describedby':id});
         }
         var dialog=showModal(_('Scan to bind'),[E('div',{class:'e5sip-bind e5sip-client-picker'},[
